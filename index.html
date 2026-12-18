@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <!-- Adapte l'affichage à la largeur du téléphone et empêche le zoom accidentel -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <!-- Permet un affichage "plein écran" quand la page est ajoutée à l'écran d'accueil -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Cigarettes">
+  <meta name="theme-color" content="#f5f5f4">
+  <!-- Fiche d'identité de l'appli (nom, icône, plein écran) -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icone-192.png">
+  <link rel="apple-touch-icon" href="icone-192.png">
+  <title>Compteur de cigarettes</title>
+
+  <style>
+    /* ---------- Réglages généraux ---------- */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent; /* enlève le flash bleu au toucher */
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f5f5f4;
+      color: #1c1917;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 32px;
+      /* évite l'encoche et la barre de navigation du téléphone */
+      padding-top: calc(24px + env(safe-area-inset-top));
+      padding-bottom: calc(32px + env(safe-area-inset-bottom));
+      user-select: none; /* évite de sélectionner du texte en tapotant */
+    }
+
+    /* ---------- En-tête ---------- */
+    h1 {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #57534e;
+    }
+
+    #date-du-jour {
+      font-size: 0.95rem;
+      color: #a8a29e;
+      margin-top: 4px;
+    }
+
+    /* Majuscule seulement sur la première lettre ("Vendredi 18 décembre") */
+    #date-du-jour::first-letter {
+      text-transform: uppercase;
+    }
+
+    /* ---------- Le grand cercle ---------- */
+    #cercle {
+      width: min(70vw, 300px);
+      height: min(70vw, 300px);
+      border-radius: 50%;
+      border: none;
+      margin: 32px 0 20px;
+      background: #ffffff;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08), inset 0 0 0 8px #e7e5e4;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.1s;
+      font-family: inherit;
+      color: inherit;
+    }
+
+    /* Petit effet "enfoncé" quand on appuie */
+    #cercle:active {
+      transform: scale(0.95);
+    }
+
+    #nombre {
+      font-size: 6rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    #legende {
+      font-size: 1rem;
+      color: #78716c;
+      margin-top: 8px;
+    }
+
+    /* ---------- Bouton annuler ---------- */
+    #annuler {
+      font-family: inherit;
+      font-size: 1.1rem;
+      padding: 14px 32px;
+      border-radius: 999px;
+      border: 2px solid #d6d3d1;
+      background: transparent;
+      color: #57534e;
+      cursor: pointer;
+      min-height: 52px; /* assez grand pour le pouce */
+    }
+
+    #annuler:active {
+      background: #e7e5e4;
+    }
+
+    #annuler:disabled {
+      opacity: 0.4;
+    }
+
+    /* ---------- Statistiques ---------- */
+    .stats {
+      width: 100%;
+      max-width: 420px;
+      margin-top: 40px;
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 20px 16px 16px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+    }
+
+    .stats h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #57534e;
+      margin-bottom: 4px;
+    }
+
+    #moyenne {
+      font-size: 0.9rem;
+      color: #a8a29e;
+      margin-bottom: 16px;
+    }
+
+    /* Zone du graphique : les barres sont alignées en bas */
+    #graphique {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      height: 180px;
+    }
+
+    /* Une colonne = un jour (nombre + barre + nom du jour) */
+    .colonne {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+    }
+
+    .valeur {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #57534e;
+      margin-bottom: 4px;
+    }
+
+    .barre {
+      width: 100%;
+      max-width: 36px;
+      background: #a8a29e;
+      border-radius: 6px 6px 0 0;
+      min-height: 3px; /* un petit trait même à zéro */
+      transition: height 0.3s;
+    }
+
+    /* La barre d'aujourd'hui est mise en valeur */
+    .colonne.aujourdhui .barre {
+      background: #ea580c;
+    }
+
+    .jour {
+      font-size: 0.8rem;
+      color: #a8a29e;
+      margin-top: 6px;
+    }
+
+    .colonne.aujourdhui .jour {
+      color: #ea580c;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Cigarettes aujourd'hui</h1>
+  <div id="date-du-jour"></div>
+
+  <!-- Le grand cercle : on tapote dessus pour ajouter une cigarette -->
+  <button id="cercle" aria-label="Ajouter une cigarette">
+    <span id="nombre">0</span>
+    <span id="legende">Tapoter pour ajouter</span>
+  </button>
+
+  <!-- Bouton pour retirer 1 en cas d'erreur -->
+  <button id="annuler">↶ Annuler</button>
+
+  <!-- Graphique des 7 derniers jours -->
+  <section class="stats">
+    <h2>7 derniers jours</h2>
+    <div id="moyenne"></div>
+    <div id="graphique"></div>
+  </section>
+
+  <script>
+    // =====================================================
+    //  STOCKAGE DES DONNÉES
+    // =====================================================
+    // Les données sont enregistrées dans le "localStorage" du navigateur :
+    // elles restent sur le téléphone même après avoir fermé la page.
+    // Format : { "2026-12-18": 5, "2026-12-17": 8, ... }
+    const CLE_STOCKAGE = "compteur-cigarettes";
+
+    // Lit les données enregistrées (ou un objet vide la première fois)
+    function chargerDonnees() {
+      try {
+        return JSON.parse(localStorage.getItem(CLE_STOCKAGE)) || {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    // Enregistre les données
+    function sauvegarderDonnees(donnees) {
+      try {
+        localStorage.setItem(CLE_STOCKAGE, JSON.stringify(donnees));
+      } catch (e) { /* stockage indisponible : on ignore */ }
+    }
+
+    // =====================================================
+    //  OUTILS POUR LES DATES
+    // =====================================================
+    // Transforme une date en texte "AAAA-MM-JJ" (heure locale du téléphone).
+    // C'est cette clé qui fait que le compteur "repart à zéro" chaque jour :
+    // un nouveau jour = une nouvelle clé, qui commence à 0.
+    function cleDuJour(date) {
+      const a = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const j = String(date.getDate()).padStart(2, "0");
+      return a + "-" + m + "-" + j;
+    }
+
+    // =====================================================
+    //  ÉLÉMENTS DE LA PAGE
+    // =====================================================
+    const elNombre = document.getElementById("nombre");
+    const elCercle = document.getElementById("cercle");
+    const elAnnuler = document.getElementById("annuler");
+    const elDate = document.getElementById("date-du-jour");
+    const elGraphique = document.getElementById("graphique");
+    const elMoyenne = document.getElementById("moyenne");
+
+    // =====================================================
+    //  AFFICHAGE
+    // =====================================================
+    function afficher() {
+      const donnees = chargerDonnees();
+      const maintenant = new Date();
+      const aujourdhui = cleDuJour(maintenant);
+      const total = donnees[aujourdhui] || 0;
+
+      // Date du jour en toutes lettres, ex. "vendredi 18 décembre"
+      elDate.textContent = maintenant.toLocaleDateString("fr-FR", {
+        weekday: "long", day: "numeric", month: "long"
+      });
+
+      // Nombre dans le cercle
+      elNombre.textContent = total;
+
+      // On désactive "annuler" quand le compteur est à 0
+      elAnnuler.disabled = total === 0;
+
+      afficherGraphique(donnees, maintenant);
+    }
+
+    // Dessine les 7 barres (du plus ancien jour à aujourd'hui)
+    function afficherGraphique(donnees, maintenant) {
+      // 1. On prépare la liste des 7 derniers jours
+      const jours = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(maintenant);
+        d.setDate(d.getDate() - i); // recule de i jours
+        jours.push({
+          nom: d.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""),
+          valeur: donnees[cleDuJour(d)] || 0,
+          estAujourdhui: i === 0
+        });
+      }
+
+      // 2. La plus grande valeur sert de référence pour la hauteur des barres
+      const max = Math.max(1, ...jours.map(j => j.valeur));
+
+      // 3. Moyenne sur les 7 jours
+      const somme = jours.reduce((s, j) => s + j.valeur, 0);
+      elMoyenne.textContent = "Total : " + somme + " · Moyenne : " +
+        (somme / 7).toFixed(1).replace(".", ",") + " par jour";
+
+      // 4. On construit le HTML de chaque colonne
+      elGraphique.innerHTML = "";
+      jours.forEach(j => {
+        const colonne = document.createElement("div");
+        colonne.className = "colonne" + (j.estAujourdhui ? " aujourdhui" : "");
+
+        // Hauteur de la barre en % (on garde ~75 % max pour laisser la place aux textes)
+        const hauteur = (j.valeur / max) * 75;
+
+        colonne.innerHTML =
+          '<div class="valeur">' + j.valeur + '</div>' +
+          '<div class="barre" style="height:' + hauteur + '%"></div>' +
+          '<div class="jour">' + j.nom + '</div>';
+
+        elGraphique.appendChild(colonne);
+      });
+    }
+
+    // =====================================================
+    //  ACTIONS
+    // =====================================================
+    // Ajouter / retirer des cigarettes au jour actuel
+    function modifier(nombre) {
+      const donnees = chargerDonnees();
+      const aujourdhui = cleDuJour(new Date());
+      const nouveau = (donnees[aujourdhui] || 0) + nombre;
+      donnees[aujourdhui] = Math.max(0, nouveau); // jamais en dessous de 0
+      sauvegarderDonnees(donnees);
+      afficher();
+    }
+
+    // Tapoter le cercle : +1 (avec une petite vibration si le téléphone le permet)
+    elCercle.addEventListener("click", () => {
+      if (navigator.vibrate) navigator.vibrate(30);
+      modifier(+1);
+    });
+
+    // Bouton annuler : -1
+    elAnnuler.addEventListener("click", () => {
+      modifier(-1);
+    });
+
+    // =====================================================
+    //  CHANGEMENT DE JOUR
+    // =====================================================
+    // Si la page reste ouverte après minuit, on rafraîchit l'affichage
+    // toutes les minutes et quand on revient sur l'application.
+    setInterval(afficher, 60 * 1000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) afficher();
+    });
+
+    // Premier affichage au chargement de la page
+    afficher();
+
+    // =====================================================
+    //  MODE "VRAIE APPLI"
+    // =====================================================
+    // Le "service worker" (fichier sw.js) garde une copie de l'appli
+    // sur le téléphone : elle s'ouvre même sans internet.
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
