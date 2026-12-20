@@ -71,9 +71,28 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: transform 0.1s;
+      transition: transform 0.1s, background 0.4s;
       font-family: inherit;
       color: inherit;
+    }
+
+    /* Rouge : on attend encore avant la prochaine cigarette */
+    #cercle.attendre {
+      background: #dc2626;
+      color: #ffffff;
+      box-shadow: 0 8px 30px rgba(220, 38, 38, 0.35), inset 0 0 0 8px #b91c1c;
+    }
+
+    /* Vert : le délai est passé */
+    #cercle.ok {
+      background: #16a34a;
+      color: #ffffff;
+      box-shadow: 0 8px 30px rgba(22, 163, 74, 0.35), inset 0 0 0 8px #15803d;
+    }
+
+    #cercle.attendre #legende,
+    #cercle.ok #legende {
+      color: #ffffff;
     }
 
     /* Petit effet "enfoncé" quand on appuie */
@@ -88,7 +107,8 @@
     }
 
     #legende {
-      font-size: 1rem;
+      font-size: 1.15rem;
+      font-variant-numeric: tabular-nums; /* les chiffres du décompte ne "sautent" pas */
       color: #78716c;
       margin-top: 8px;
     }
@@ -198,7 +218,7 @@
   <!-- Le grand cercle : on tapote dessus pour ajouter une cigarette -->
   <button id="cercle" aria-label="Ajouter une cigarette">
     <span id="nombre">0</span>
-    <span id="legende">Tapoter pour ajouter</span>
+    <span id="legende">C'est bon ✓</span>
   </button>
 
   <!-- Bouton pour retirer 1 en cas d'erreur -->
@@ -219,6 +239,28 @@
     // elles restent sur le téléphone même après avoir fermé la page.
     // Format : { "2026-12-18": 5, "2026-12-17": 8, ... }
     const CLE_STOCKAGE = "compteur-cigarettes";
+
+    // ⏱️ Temps d'attente entre deux cigarettes (en minutes).
+    // Change ce nombre pour modifier le délai : 90 = 1h30.
+    const ATTENTE_MINUTES = 90;
+
+    // Heures des dernières cigarettes (pour le décompte et pour "Annuler")
+    const CLE_HEURES = "compteur-cigarettes-heures";
+
+    function chargerHeures() {
+      try {
+        return JSON.parse(localStorage.getItem(CLE_HEURES)) || [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function sauvegarderHeures(heures) {
+      try {
+        // On garde seulement les 50 dernières, ça suffit largement
+        localStorage.setItem(CLE_HEURES, JSON.stringify(heures.slice(-50)));
+      } catch (e) { /* stockage indisponible : on ignore */ }
+    }
 
     // Lit les données enregistrées (ou un objet vide la première fois)
     function chargerDonnees() {
@@ -258,6 +300,7 @@
     const elDate = document.getElementById("date-du-jour");
     const elGraphique = document.getElementById("graphique");
     const elMoyenne = document.getElementById("moyenne");
+    const elLegende = document.getElementById("legende");
 
     // =====================================================
     //  AFFICHAGE
@@ -280,6 +323,34 @@
       elAnnuler.disabled = total === 0;
 
       afficherGraphique(donnees, maintenant);
+      afficherDecompte();
+    }
+
+    // =====================================================
+    //  DÉCOMPTE ROUGE / VERT
+    // =====================================================
+    // Rouge pendant ATTENTE_MINUTES après la dernière cigarette,
+    // avec le temps restant affiché. Vert ensuite.
+    function afficherDecompte() {
+      const heures = chargerHeures();
+      const derniere = heures[heures.length - 1];
+      const restant = derniere
+        ? derniere + ATTENTE_MINUTES * 60 * 1000 - Date.now()
+        : 0;
+
+      if (restant > 0) {
+        // Encore en attente : rond rouge + temps restant (ex. "1:12:34")
+        elCercle.className = "attendre";
+        const totalSec = Math.ceil(restant / 1000);
+        const h = Math.floor(totalSec / 3600);
+        const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+        const sec = String(totalSec % 60).padStart(2, "0");
+        elLegende.textContent = "Attendre " + h + ":" + m + ":" + sec;
+      } else {
+        // Délai passé (ou aucune cigarette encore) : rond vert
+        elCercle.className = "ok";
+        elLegende.textContent = "C'est bon ✓";
+      }
     }
 
     // Dessine les 7 barres (du plus ancien jour à aujourd'hui)
@@ -332,6 +403,12 @@
       const nouveau = (donnees[aujourdhui] || 0) + nombre;
       donnees[aujourdhui] = Math.max(0, nouveau); // jamais en dessous de 0
       sauvegarderDonnees(donnees);
+
+      // On note l'heure de la cigarette (ou on retire la dernière si "Annuler")
+      const heures = chargerHeures();
+      if (nombre > 0) heures.push(Date.now());
+      else heures.pop();
+      sauvegarderHeures(heures);
       afficher();
     }
 
@@ -341,9 +418,9 @@
       modifier(+1);
     });
 
-    // Bouton annuler : -1
+    // Bouton annuler : -1 (seulement s'il y a quelque chose à retirer)
     elAnnuler.addEventListener("click", () => {
-      modifier(-1);
+      if ((chargerDonnees()[cleDuJour(new Date())] || 0) > 0) modifier(-1);
     });
 
     // =====================================================
@@ -352,6 +429,9 @@
     // Si la page reste ouverte après minuit, on rafraîchit l'affichage
     // toutes les minutes et quand on revient sur l'application.
     setInterval(afficher, 60 * 1000);
+
+    // Le décompte, lui, se met à jour chaque seconde
+    setInterval(afficherDecompte, 1000);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) afficher();
     });
