@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Cigarettes">
-  <meta name="theme-color" content="#f5f5f4">
+  <meta name="theme-color" content="#0c0a09">
   <!-- Fiche d'identité de l'appli (nom, icône, plein écran) -->
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icone-192.png">
@@ -16,6 +16,21 @@
   <title>Compteur de cigarettes</title>
 
   <style>
+    /* ---------- Couleurs (mode sombre) ----------
+       Toutes les couleurs de l'appli sont réglées ici. */
+    :root {
+      color-scheme: dark;        /* clavier, barres de défilement… en sombre */
+      --fond: #0c0a09;           /* fond de l'écran (presque noir) */
+      --carte: #1c1917;          /* cercle et bloc "Historique" */
+      --bord: #44403c;           /* contours */
+      --bouton-actif: #44403c;   /* bouton 7 jours / 30 jours / 3 mois choisi */
+      --texte: #fafaf9;          /* texte principal (blanc cassé) */
+      --texte-2: #d6d3d1;        /* texte secondaire */
+      --texte-3: #a8a29e;        /* texte discret */
+      --barre: #57534e;          /* barres du graphique */
+      --barre-choisie: #d6d3d1;  /* barre touchée */
+    }
+
     /* ---------- Réglages généraux ---------- */
     * {
       box-sizing: border-box;
@@ -26,8 +41,8 @@
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f5f5f4;
-      color: #1c1917;
+      background: var(--fond);
+      color: var(--texte);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
@@ -43,12 +58,12 @@
     h1 {
       font-size: 1.1rem;
       font-weight: 600;
-      color: #57534e;
+      color: var(--texte-2);
     }
 
     #date-du-jour {
       font-size: 0.95rem;
-      color: #a8a29e;
+      color: var(--texte-3);
       margin-top: 4px;
     }
 
@@ -64,8 +79,8 @@
       border-radius: 50%;
       border: none;
       margin: 32px 0 20px;
-      background: #ffffff;
-      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08), inset 0 0 0 8px #e7e5e4;
+      background: var(--carte);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), inset 0 0 0 8px var(--bord);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -109,7 +124,7 @@
     #legende {
       font-size: 1.15rem;
       font-variant-numeric: tabular-nums; /* les chiffres du décompte ne "sautent" pas */
-      color: #78716c;
+      color: var(--texte-3);
       margin-top: 8px;
     }
 
@@ -119,15 +134,15 @@
       font-size: 1.1rem;
       padding: 14px 32px;
       border-radius: 999px;
-      border: 2px solid #d6d3d1;
+      border: 2px solid var(--bord);
       background: transparent;
-      color: #57534e;
+      color: var(--texte-2);
       cursor: pointer;
       min-height: 52px; /* assez grand pour le pouce */
     }
 
     #annuler:active {
-      background: #e7e5e4;
+      background: var(--carte);
     }
 
     #annuler:disabled {
@@ -139,16 +154,16 @@
       width: 100%;
       max-width: 420px;
       margin-top: 40px;
-      background: #ffffff;
+      background: var(--carte);
       border-radius: 20px;
       padding: 20px 16px 16px;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
     }
 
     .stats h2 {
       font-size: 1rem;
       font-weight: 600;
-      color: #57534e;
+      color: var(--texte-2);
       margin-bottom: 4px;
     }
 
@@ -156,7 +171,7 @@
     .periodes {
       display: flex;
       gap: 6px;
-      background: #f5f5f4;
+      background: var(--fond);
       border-radius: 999px;
       padding: 4px;
       margin: 8px 0 14px;
@@ -170,21 +185,21 @@
       border: none;
       border-radius: 999px;
       background: transparent;
-      color: #78716c;
+      color: var(--texte-3);
       cursor: pointer;
     }
 
     /* Le bouton choisi est mis en avant */
     .periodes button.actif {
-      background: #ffffff;
-      color: #1c1917;
+      background: var(--bouton-actif);
+      color: var(--texte);
       font-weight: 600;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
     }
 
     #moyenne {
       font-size: 0.9rem;
-      color: #a8a29e;
+      color: var(--texte-3);
       margin-bottom: 16px;
     }
 
@@ -216,7 +231,7 @@
     .valeur {
       font-size: 0.85rem;
       font-weight: 600;
-      color: #57534e;
+      color: var(--texte-2);
       margin-bottom: 4px;
       min-height: 1.2em; /* même hauteur même si vide : les barres restent alignées */
       white-space: nowrap;
@@ -229,7 +244,7 @@
     .barre {
       width: 100%;
       max-width: 36px;
-      background: #a8a29e;
+      background: var(--barre);
       border-radius: 6px 6px 0 0;
       min-height: 3px; /* un petit trait même à zéro */
       transition: height 0.3s;
@@ -242,7 +257,7 @@
 
     .jour {
       font-size: 0.8rem;
-      color: #a8a29e;
+      color: var(--texte-3);
       margin-top: 6px;
       min-height: 1.2em; /* même hauteur même si vide */
       white-space: nowrap;
@@ -254,14 +269,14 @@
 
     /* Barre touchée : on la met en évidence */
     .colonne.choisie .barre {
-      background: #57534e;
+      background: var(--barre-choisie);
     }
 
     /* Ligne qui affiche le détail de la barre touchée */
     #detail {
       text-align: center;
       font-size: 0.9rem;
-      color: #57534e;
+      color: var(--texte-2);
       margin-top: 12px;
       min-height: 1.4em;
     }
