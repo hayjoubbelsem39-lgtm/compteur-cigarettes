@@ -152,6 +152,36 @@
       margin-bottom: 4px;
     }
 
+    /* Boutons 7 jours / 30 jours / 3 mois */
+    .periodes {
+      display: flex;
+      gap: 6px;
+      background: #f5f5f4;
+      border-radius: 999px;
+      padding: 4px;
+      margin: 8px 0 14px;
+    }
+
+    .periodes button {
+      flex: 1;
+      font-family: inherit;
+      font-size: 0.95rem;
+      min-height: 44px; /* assez grand pour le pouce */
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: #78716c;
+      cursor: pointer;
+    }
+
+    /* Le bouton choisi est mis en avant */
+    .periodes button.actif {
+      background: #ffffff;
+      color: #1c1917;
+      font-weight: 600;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+
     #moyenne {
       font-size: 0.9rem;
       color: #a8a29e;
@@ -167,9 +197,15 @@
       height: 180px;
     }
 
+    /* Avec beaucoup de barres (30 jours, 3 mois), on les rapproche */
+    #graphique.serre {
+      gap: 2px;
+    }
+
     /* Une colonne = un jour (nombre + barre + nom du jour) */
     .colonne {
-      flex: 1;
+      flex: 1 1 0;
+      min-width: 0; /* toutes les barres ont la même largeur, même avec une date dessous */
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -182,6 +218,12 @@
       font-weight: 600;
       color: #57534e;
       margin-bottom: 4px;
+      min-height: 1.2em; /* même hauteur même si vide : les barres restent alignées */
+      white-space: nowrap;
+    }
+
+    #graphique.serre .valeur {
+      font-size: 0.7rem;
     }
 
     .barre {
@@ -202,6 +244,26 @@
       font-size: 0.8rem;
       color: #a8a29e;
       margin-top: 6px;
+      min-height: 1.2em; /* même hauteur même si vide */
+      white-space: nowrap;
+    }
+
+    #graphique.serre .jour {
+      font-size: 0.7rem;
+    }
+
+    /* Barre touchée : on la met en évidence */
+    .colonne.choisie .barre {
+      background: #57534e;
+    }
+
+    /* Ligne qui affiche le détail de la barre touchée */
+    #detail {
+      text-align: center;
+      font-size: 0.9rem;
+      color: #57534e;
+      margin-top: 12px;
+      min-height: 1.4em;
     }
 
     .colonne.aujourdhui .jour {
@@ -224,11 +286,17 @@
   <!-- Bouton pour retirer 1 en cas d'erreur -->
   <button id="annuler">↶ Annuler</button>
 
-  <!-- Graphique des 7 derniers jours -->
+  <!-- Graphique : 7 jours, 30 jours ou 3 mois -->
   <section class="stats">
-    <h2>7 derniers jours</h2>
+    <h2>Historique</h2>
+    <div class="periodes">
+      <button data-periode="7">7 jours</button>
+      <button data-periode="30">30 jours</button>
+      <button data-periode="90">3 mois</button>
+    </div>
     <div id="moyenne"></div>
     <div id="graphique"></div>
+    <div id="detail">Touche une barre pour voir le détail</div>
   </section>
 
   <script>
@@ -301,6 +369,7 @@
     const elGraphique = document.getElementById("graphique");
     const elMoyenne = document.getElementById("moyenne");
     const elLegende = document.getElementById("legende");
+    const elDetail = document.getElementById("detail");
 
     // =====================================================
     //  AFFICHAGE
@@ -353,45 +422,132 @@
       }
     }
 
-    // Dessine les 7 barres (du plus ancien jour à aujourd'hui)
+    // =====================================================
+    //  GRAPHIQUE (7 jours / 30 jours / 3 mois)
+    // =====================================================
+    // Période choisie, retenue sur le téléphone (7 jours au départ)
+    const CLE_PERIODE = "compteur-cigarettes-periode";
+    let periode = 7;
+    try { periode = Number(localStorage.getItem(CLE_PERIODE)) || 7; } catch (e) {}
+    if (![7, 30, 90].includes(periode)) periode = 7;
+
+    // Les barres actuellement affichées (pour le détail quand on touche une barre)
+    let barres = [];
+    let choisie = null; // numéro de la barre touchée (null = aucune)
+
+    // Format court d'une date, ex. "12 déc."
+    function dateCourte(d) {
+      return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    }
+
     function afficherGraphique(donnees, maintenant) {
-      // 1. On prépare la liste des 7 derniers jours
+      // Boutons : on surligne celui qui est choisi
+      document.querySelectorAll(".periodes button").forEach(bouton => {
+        bouton.classList.toggle("actif", Number(bouton.dataset.periode) === periode);
+      });
+
+      // 1. Liste des jours de la période, du plus ancien à aujourd'hui
       const jours = [];
-      for (let i = 6; i >= 0; i--) {
+      for (let i = periode - 1; i >= 0; i--) {
         const d = new Date(maintenant);
         d.setDate(d.getDate() - i); // recule de i jours
-        jours.push({
-          nom: d.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""),
-          valeur: donnees[cleDuJour(d)] || 0,
-          estAujourdhui: i === 0
-        });
+        jours.push({ date: d, valeur: donnees[cleDuJour(d)] || 0, ilYa: i });
       }
 
-      // 2. La plus grande valeur sert de référence pour la hauteur des barres
-      const max = Math.max(1, ...jours.map(j => j.valeur));
+      // 2. On fabrique les barres selon la période
+      if (periode === 7) {
+        // Une barre par jour, avec le nombre et le nom du jour
+        barres = jours.map(j => ({
+          valeur: j.valeur,
+          haut: String(j.valeur),
+          bas: j.date.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""),
+          detail: j.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
+          aujourdhui: j.ilYa === 0
+        }));
+      } else if (periode === 30) {
+        // Une barre par jour, fines : on écrit la date tous les 7 jours seulement
+        barres = jours.map(j => ({
+          valeur: j.valeur,
+          haut: "",
+          bas: j.ilYa % 7 === 0 ? String(j.date.getDate()) : "",
+          detail: j.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
+          aujourdhui: j.ilYa === 0
+        }));
+      } else {
+        // 3 mois : une barre par semaine (paquets de 7 jours qui finissent aujourd'hui)
+        barres = [];
+        for (let fin = jours.length; fin > 0; fin -= 7) {
+          const paquet = jours.slice(Math.max(0, fin - 7), fin);
+          const total = paquet.reduce((s, j) => s + j.valeur, 0);
+          const debut = paquet[0].date;
+          const finDate = paquet[paquet.length - 1].date;
+          const numero = barres.length; // 0 = semaine actuelle
+          barres.unshift({
+            valeur: total,
+            haut: String(total),
+            // on écrit la date une semaine sur deux, sinon c'est illisible
+            bas: numero % 2 === 0 ? debut.getDate() + "/" + (debut.getMonth() + 1) : "",
+            detail: "Semaine du " + dateCourte(debut) + " au " + dateCourte(finDate),
+            aujourdhui: numero === 0
+          });
+        }
+      }
 
-      // 3. Moyenne sur les 7 jours
+      // 3. Total et moyenne par jour
+      //    On ne compte qu'à partir du premier jour où tu as utilisé l'appli,
+      //    sinon les jours "avant l'appli" feraient baisser la moyenne.
       const somme = jours.reduce((s, j) => s + j.valeur, 0);
+      const premierJour = Object.keys(donnees).filter(k => donnees[k] > 0).sort()[0];
+      let nbJours = jours.filter(j => !premierJour || cleDuJour(j.date) >= premierJour).length;
+      nbJours = Math.max(1, nbJours);
       elMoyenne.textContent = "Total : " + somme + " · Moyenne : " +
-        (somme / 7).toFixed(1).replace(".", ",") + " par jour";
+        (somme / nbJours).toFixed(1).replace(".", ",") + " par jour";
 
-      // 4. On construit le HTML de chaque colonne
+      // 4. On dessine les barres
+      const max = Math.max(1, ...barres.map(b => b.valeur));
+      elGraphique.classList.toggle("serre", periode !== 7);
       elGraphique.innerHTML = "";
-      jours.forEach(j => {
+      barres.forEach((b, index) => {
         const colonne = document.createElement("div");
-        colonne.className = "colonne" + (j.estAujourdhui ? " aujourdhui" : "");
+        colonne.className = "colonne" + (b.aujourdhui ? " aujourdhui" : "");
 
         // Hauteur de la barre en % (on garde ~75 % max pour laisser la place aux textes)
-        const hauteur = (j.valeur / max) * 75;
+        const hauteur = (b.valeur / max) * 75;
 
         colonne.innerHTML =
-          '<div class="valeur">' + j.valeur + '</div>' +
+          '<div class="valeur">' + b.haut + '</div>' +
           '<div class="barre" style="height:' + hauteur + '%"></div>' +
-          '<div class="jour">' + j.nom + '</div>';
+          '<div class="jour">' + b.bas + '</div>';
 
+        // Toucher une barre : affiche son détail en dessous
+        colonne.addEventListener("click", () => montrerDetail(index));
         elGraphique.appendChild(colonne);
       });
+      // On garde la barre touchée même quand l'écran se rafraîchit
+      if (choisie !== null && choisie < barres.length) montrerDetail(choisie);
+      else elDetail.textContent = "Touche une barre pour voir le détail";
     }
+
+    // Affiche le détail d'une barre, ex. "Mardi 15 décembre : 8 cigarettes"
+    function montrerDetail(index) {
+      choisie = index;
+      const b = barres[index];
+      const texte = b.detail.charAt(0).toUpperCase() + b.detail.slice(1);
+      elDetail.textContent = texte + " : " + b.valeur + " cigarette" + (b.valeur > 1 ? "s" : "");
+      elGraphique.querySelectorAll(".colonne").forEach((c, i) => {
+        c.classList.toggle("choisie", i === index);
+      });
+    }
+
+    // Boutons 7 jours / 30 jours / 3 mois
+    document.querySelectorAll(".periodes button").forEach(bouton => {
+      bouton.addEventListener("click", () => {
+        periode = Number(bouton.dataset.periode);
+        choisie = null;
+        try { localStorage.setItem(CLE_PERIODE, String(periode)); } catch (e) {}
+        afficherGraphique(chargerDonnees(), new Date());
+      });
+    });
 
     // =====================================================
     //  ACTIONS
