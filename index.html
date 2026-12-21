@@ -105,7 +105,15 @@
       box-shadow: 0 8px 30px rgba(22, 163, 74, 0.35), inset 0 0 0 8px #15803d;
     }
 
+    /* Orange : objectif du jour atteint (ou cigarette après la date d'arrêt) */
+    #cercle.limite {
+      background: #ea580c;
+      color: #ffffff;
+      box-shadow: 0 8px 30px rgba(234, 88, 12, 0.35), inset 0 0 0 8px #c2410c;
+    }
+
     #cercle.attendre #legende,
+    #cercle.limite #legende,
     #cercle.ok #legende {
       color: #ffffff;
     }
@@ -126,6 +134,55 @@
       font-variant-numeric: tabular-nums; /* les chiffres du décompte ne "sautent" pas */
       color: var(--texte-3);
       margin-top: 8px;
+    }
+
+    /* ---------- Objectif du jour (sous le cercle) ---------- */
+    #objectif {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--texte);
+      text-align: center;
+    }
+
+    #arret {
+      font-size: 0.95rem;
+      color: var(--texte-3);
+      text-align: center;
+      margin: 4px 0 18px;
+    }
+
+    /* ---------- Plan d'arrêt ---------- */
+    .plan {
+      list-style: none;
+    }
+
+    .plan li {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      color: var(--texte-2);
+    }
+
+    /* Semaines déjà passées : en discret */
+    .plan li.passee {
+      color: var(--texte-3);
+      text-decoration: line-through;
+    }
+
+    /* Semaine en cours : mise en avant */
+    .plan li.actuelle {
+      background: var(--bouton-actif);
+      color: var(--texte);
+      font-weight: 600;
+    }
+
+    /* Ligne finale : le jour de l'arrêt */
+    .plan li.final {
+      color: #16a34a;
+      font-weight: 600;
     }
 
     /* ---------- Bouton annuler ---------- */
@@ -195,6 +252,10 @@
       color: var(--texte);
       font-weight: 600;
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    }
+
+    .stats + .stats {
+      margin-top: 16px;
     }
 
     #moyenne {
@@ -298,6 +359,10 @@
     <span id="legende">C'est bon ✓</span>
   </button>
 
+  <!-- Objectif du jour et date d'arrêt -->
+  <div id="objectif"></div>
+  <div id="arret"></div>
+
   <!-- Bouton pour retirer 1 en cas d'erreur -->
   <button id="annuler">↶ Annuler</button>
 
@@ -314,6 +379,12 @@
     <div id="detail">Touche une barre pour voir le détail</div>
   </section>
 
+  <!-- Plan d'arrêt semaine par semaine -->
+  <section class="stats">
+    <h2>Mon plan d'arrêt</h2>
+    <ul class="plan" id="plan"></ul>
+  </section>
+
   <script>
     // =====================================================
     //  STOCKAGE DES DONNÉES
@@ -323,9 +394,58 @@
     // Format : { "2026-12-18": 5, "2026-12-17": 8, ... }
     const CLE_STOCKAGE = "compteur-cigarettes";
 
-    // ⏱️ Temps d'attente entre deux cigarettes (en minutes).
-    // Change ce nombre pour modifier le délai : 90 = 1h30.
-    const ATTENTE_MINUTES = 90;
+    // =====================================================
+    //  🎯 PLAN D'ARRÊT
+    // =====================================================
+    // Chaque ligne = une semaine :
+    //   debut   : premier jour de la semaine (AAAA-MM-JJ)
+    //   max     : nombre maximum de cigarettes par jour
+    //   attente : temps minimum entre deux cigarettes (en minutes, 90 = 1h30)
+    // Pour modifier le plan, il suffit de changer ces chiffres.
+    const PLAN = [
+      { debut: "2026-12-21", max: 15, attente: 90 },
+      { debut: "2026-12-28", max: 13, attente: 90 },
+      { debut: "2027-01-04", max: 11, attente: 120 },
+      { debut: "2027-01-11", max: 9,  attente: 120 },
+      { debut: "2027-01-18", max: 7,  attente: 150 },
+      { debut: "2027-01-25", max: 5,  attente: 180 },
+      { debut: "2027-02-01", max: 3,  attente: 240 }
+    ];
+
+    // Jour de l'arrêt complet (début du ramadan)
+    const DATE_ARRET = "2027-02-08";
+
+    // Renvoie la semaine du plan en cours (ou null avant/après le plan)
+    function paliersDuJour(cle) {
+      let actuel = null;
+      PLAN.forEach((p, i) => { if (cle >= p.debut) actuel = { ...p, numero: i + 1 }; });
+      if (cle >= DATE_ARRET) return null;
+      return actuel;
+    }
+
+    // Temps d'attente actuel en minutes (1h30 par défaut, hors plan)
+    function attenteMinutes() {
+      const p = paliersDuJour(cleDuJour(new Date()));
+      return p ? p.attente : 90;
+    }
+
+    // Transforme "AAAA-MM-JJ" en vraie date (à midi, pour éviter les soucis d'heure d'été)
+    function dateDepuisCle(cle) {
+      const [a, m, j] = cle.split("-").map(Number);
+      return new Date(a, m - 1, j, 12);
+    }
+
+    // Nombre de jours entre deux clés "AAAA-MM-JJ"
+    function joursEntre(cleA, cleB) {
+      return Math.round((dateDepuisCle(cleB) - dateDepuisCle(cleA)) / 86400000);
+    }
+
+    // Écrit une durée en minutes de façon lisible : 90 → "1h30", 120 → "2h"
+    function duree(minutes) {
+      const h = Math.floor(minutes / 60);
+      const m = minutes % 60;
+      return h + "h" + (m ? String(m).padStart(2, "0") : "");
+    }
 
     // Heures des dernières cigarettes (pour le décompte et pour "Annuler")
     const CLE_HEURES = "compteur-cigarettes-heures";
@@ -385,6 +505,9 @@
     const elMoyenne = document.getElementById("moyenne");
     const elLegende = document.getElementById("legende");
     const elDetail = document.getElementById("detail");
+    const elObjectif = document.getElementById("objectif");
+    const elArret = document.getElementById("arret");
+    const elPlan = document.getElementById("plan");
 
     // =====================================================
     //  AFFICHAGE
@@ -407,20 +530,102 @@
       elAnnuler.disabled = total === 0;
 
       afficherGraphique(donnees, maintenant);
+      afficherObjectif(donnees, aujourdhui, total);
+      afficherPlan(aujourdhui);
       afficherDecompte();
     }
 
     // =====================================================
-    //  DÉCOMPTE ROUGE / VERT
+    //  OBJECTIF DU JOUR
     // =====================================================
-    // Rouge pendant ATTENTE_MINUTES après la dernière cigarette,
-    // avec le temps restant affiché. Vert ensuite.
+    function afficherObjectif(donnees, aujourdhui, total) {
+      const palier = paliersDuJour(aujourdhui);
+
+      if (aujourdhui >= DATE_ARRET) {
+        // Après la date d'arrêt : on compte les jours sans tabac
+        // (depuis la date d'arrêt, ou depuis le lendemain de la dernière cigarette)
+        const derniersJoursFumes = Object.keys(donnees).filter(k => donnees[k] > 0 && k >= DATE_ARRET).sort();
+        if (total > 0) {
+          elObjectif.textContent = "Objectif : 0 — ce n'est pas grave, on continue";
+          elArret.textContent = "Chaque jour sans fumer compte";
+        } else {
+          let depart = DATE_ARRET;
+          const dernier = derniersJoursFumes[derniersJoursFumes.length - 1];
+          if (dernier) {
+            const lendemain = dateDepuisCle(dernier);
+            lendemain.setDate(lendemain.getDate() + 1);
+            depart = cleDuJour(lendemain);
+          }
+          const n = joursEntre(depart, aujourdhui) + 1;
+          elObjectif.textContent = "🎉 " + n + (n > 1 ? " jours" : " jour") + " sans fumer";
+          elArret.textContent = "Bravo, continue comme ça";
+        }
+      } else if (palier) {
+        // Pendant le plan : objectif de la semaine + compte à rebours
+        elObjectif.textContent = "Objectif : " + total + " / " + palier.max + " max aujourd'hui";
+        const reste = joursEntre(aujourdhui, DATE_ARRET);
+        elArret.textContent = "Semaine " + palier.numero + "/" + PLAN.length +
+          " · Arrêt le " + dateDepuisCle(DATE_ARRET).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) +
+          " (dans " + reste + (reste > 1 ? " jours)" : " jour)");
+      } else {
+        // Avant le début du plan
+        elObjectif.textContent = "";
+        elArret.textContent = "";
+      }
+    }
+
+    // =====================================================
+    //  PLAN D'ARRÊT (liste des semaines)
+    // =====================================================
+    function afficherPlan(aujourdhui) {
+      const palier = paliersDuJour(aujourdhui);
+      elPlan.innerHTML = "";
+      PLAN.forEach((p, i) => {
+        const li = document.createElement("li");
+        const fin = PLAN[i + 1] ? PLAN[i + 1].debut : DATE_ARRET;
+        if (palier && palier.numero === i + 1) li.className = "actuelle";
+        else if (aujourdhui >= fin) li.className = "passee";
+        const gauche = document.createElement("span");
+        gauche.textContent = dateDepuisCle(p.debut).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+        const droite = document.createElement("span");
+        droite.textContent = p.max + " max · " + duree(p.attente);
+        li.append(gauche, droite);
+        elPlan.appendChild(li);
+      });
+      // Dernière ligne : le jour de l'arrêt
+      const li = document.createElement("li");
+      li.className = "final";
+      const gauche = document.createElement("span");
+      gauche.textContent = dateDepuisCle(DATE_ARRET).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+      const droite = document.createElement("span");
+      droite.textContent = "Arrêt 🎯";
+      li.append(gauche, droite);
+      elPlan.appendChild(li);
+    }
+
+    // =====================================================
+    //  DÉCOMPTE ROUGE / ORANGE / VERT
+    // =====================================================
+    // Rouge  : il faut encore attendre (temps restant affiché)
+    // Orange : objectif du jour atteint
+    // Vert   : c'est bon
     function afficherDecompte() {
+      const aujourdhui = cleDuJour(new Date());
+      const total = chargerDonnees()[aujourdhui] || 0;
+
+      // Après la date d'arrêt : plus de décompte
+      if (aujourdhui >= DATE_ARRET) {
+        elCercle.className = total > 0 ? "limite" : "ok";
+        elLegende.textContent = total > 0 ? "Objectif : 0" : "Sans tabac ✓";
+        return;
+      }
+
       const heures = chargerHeures();
       const derniere = heures[heures.length - 1];
       const restant = derniere
-        ? derniere + ATTENTE_MINUTES * 60 * 1000 - Date.now()
+        ? derniere + attenteMinutes() * 60 * 1000 - Date.now()
         : 0;
+      const palier = paliersDuJour(aujourdhui);
 
       if (restant > 0) {
         // Encore en attente : rond rouge + temps restant (ex. "1:12:34")
@@ -430,6 +635,10 @@
         const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
         const sec = String(totalSec % 60).padStart(2, "0");
         elLegende.textContent = "Attendre " + h + ":" + m + ":" + sec;
+      } else if (palier && total >= palier.max) {
+        // Objectif du jour atteint : rond orange
+        elCercle.className = "limite";
+        elLegende.textContent = "Limite du jour atteinte";
       } else {
         // Délai passé (ou aucune cigarette encore) : rond vert
         elCercle.className = "ok";

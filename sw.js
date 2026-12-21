@@ -3,7 +3,7 @@
 // Stratégie : on essaie d'abord internet (pour avoir la dernière version),
 // et si ça ne marche pas, on utilise la copie enregistrée.
 
-const CACHE = "compteur-v4";
+const CACHE = "compteur-v5";
 const FICHIERS = ["./", "index.html", "manifest.json", "icone-192.png", "icone-512.png", "icone-512-maskable.png"];
 
 // Installation : on enregistre les fichiers de l'appli
