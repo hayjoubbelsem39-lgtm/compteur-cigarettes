@@ -78,7 +78,7 @@
       height: min(70vw, 300px);
       border-radius: 50%;
       border: none;
-      margin: 32px 0 20px;
+      margin: 0;
       background: var(--carte);
       box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), inset 0 0 0 8px var(--bord);
       display: flex;
@@ -116,6 +116,55 @@
     #cercle.limite #legende,
     #cercle.ok #legende {
       color: #ffffff;
+    }
+
+    /* Zone qui contient le grand cercle et le petit cercle à côté */
+    .zone-cercle {
+      position: relative;
+      margin: 32px 0 20px;
+    }
+
+    /* Petit cercle : nombre de fois où le délai n'a pas été respecté aujourd'hui */
+    #hors-delai {
+      position: absolute;
+      right: -14px;
+      top: 6px; /* en haut à droite : ne cache ni le nombre ni le décompte */
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      background: var(--carte);
+      border: 3px solid var(--bord);
+      color: var(--texte-2);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none; /* toucher dessus = toucher le grand cercle */
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Caché après la date d'arrêt */
+    #hors-delai[hidden] {
+      display: none;
+    }
+
+    /* Dès qu'il y a au moins un non-respect : en rouge */
+    #hors-delai.alerte {
+      border-color: #dc2626;
+      color: #fca5a5;
+    }
+
+    #hors-delai-nombre {
+      font-size: 1.6rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    #hors-delai-texte {
+      font-size: 0.62rem;
+      text-align: center;
+      line-height: 1.1;
+      margin-top: 2px;
     }
 
     /* Petit effet "enfoncé" quand on appuie */
@@ -353,11 +402,19 @@
   <h1>Cigarettes aujourd'hui</h1>
   <div id="date-du-jour"></div>
 
-  <!-- Le grand cercle : on tapote dessus pour ajouter une cigarette -->
-  <button id="cercle" aria-label="Ajouter une cigarette">
-    <span id="nombre">0</span>
-    <span id="legende">C'est bon ✓</span>
-  </button>
+  <div class="zone-cercle">
+    <!-- Le grand cercle : on tapote dessus pour ajouter une cigarette -->
+    <button id="cercle" aria-label="Ajouter une cigarette">
+      <span id="nombre">0</span>
+      <span id="legende">C'est bon ✓</span>
+    </button>
+
+    <!-- Petit cercle : fois où le délai n'a pas été respecté aujourd'hui -->
+    <div id="hors-delai" aria-label="Délai non respecté aujourd'hui">
+      <span id="hors-delai-nombre">0</span>
+      <span id="hors-delai-texte">hors<br>délai</span>
+    </div>
+  </div>
 
   <!-- Objectif du jour et date d'arrêt -->
   <div id="objectif"></div>
@@ -423,10 +480,27 @@
       return actuel;
     }
 
-    // Temps d'attente actuel en minutes (1h30 par défaut, hors plan)
-    function attenteMinutes() {
-      const p = paliersDuJour(cleDuJour(new Date()));
+    // Temps d'attente en minutes à une date donnée (maintenant par défaut).
+    // 1h30 par défaut, hors plan.
+    function attenteMinutes(date = new Date()) {
+      const p = paliersDuJour(cleDuJour(date));
       return p ? p.attente : 90;
+    }
+
+    // Combien de cigarettes aujourd'hui ont été fumées AVANT la fin du décompte ?
+    // On compare chaque cigarette du jour avec celle d'avant :
+    // si l'écart est plus court que le délai prévu ce jour-là, c'est "hors délai".
+    // (Comme c'est recalculé à partir des heures, "Annuler" le corrige tout seul.)
+    function horsDelaiAujourdhui() {
+      const heures = chargerHeures();
+      const aujourdhui = cleDuJour(new Date());
+      let n = 0;
+      for (let i = 1; i < heures.length; i++) {
+        const quand = new Date(heures[i]);
+        if (cleDuJour(quand) !== aujourdhui) continue;
+        if (heures[i] - heures[i - 1] < attenteMinutes(quand) * 60 * 1000) n++;
+      }
+      return n;
     }
 
     // Transforme "AAAA-MM-JJ" en vraie date (à midi, pour éviter les soucis d'heure d'été)
@@ -508,6 +582,8 @@
     const elObjectif = document.getElementById("objectif");
     const elArret = document.getElementById("arret");
     const elPlan = document.getElementById("plan");
+    const elHorsDelai = document.getElementById("hors-delai");
+    const elHorsDelaiNombre = document.getElementById("hors-delai-nombre");
 
     // =====================================================
     //  AFFICHAGE
@@ -532,6 +608,7 @@
       afficherGraphique(donnees, maintenant);
       afficherObjectif(donnees, aujourdhui, total);
       afficherPlan(aujourdhui);
+      afficherHorsDelai(aujourdhui);
       afficherDecompte();
     }
 
@@ -572,6 +649,17 @@
         elObjectif.textContent = "";
         elArret.textContent = "";
       }
+    }
+
+    // =====================================================
+    //  PETIT CERCLE "HORS DÉLAI"
+    // =====================================================
+    function afficherHorsDelai(aujourdhui) {
+      // Après la date d'arrêt, il n'y a plus de délai : on le cache
+      elHorsDelai.hidden = aujourdhui >= DATE_ARRET;
+      const n = horsDelaiAujourdhui();
+      elHorsDelaiNombre.textContent = n;
+      elHorsDelai.classList.toggle("alerte", n > 0);
     }
 
     // =====================================================
