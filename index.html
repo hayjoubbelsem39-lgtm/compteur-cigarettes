@@ -483,7 +483,7 @@
     // Temps d'attente en minutes à une date donnée (maintenant par défaut).
     // 1h30 par défaut, hors plan.
     function attenteMinutes(date = new Date()) {
-      const p = paliersDuJour(cleDuJour(date));
+      const p = paliersDuJour(jourDe(date));
       return p ? p.attente : 90;
     }
 
@@ -493,11 +493,11 @@
     // (Comme c'est recalculé à partir des heures, "Annuler" le corrige tout seul.)
     function horsDelaiAujourdhui() {
       const heures = chargerHeures();
-      const aujourdhui = cleDuJour(new Date());
+      const aujourdhui = jourDe(new Date());
       let n = 0;
       for (let i = 1; i < heures.length; i++) {
         const quand = new Date(heures[i]);
-        if (cleDuJour(quand) !== aujourdhui) continue;
+        if (jourDe(quand) !== aujourdhui) continue;
         if (heures[i] - heures[i - 1] < attenteMinutes(quand) * 60 * 1000) n++;
       }
       return n;
@@ -568,6 +568,41 @@
       return a + "-" + m + "-" + j;
     }
 
+    // 🌙 Heure à laquelle une nouvelle journée commence.
+    // Avant 5h du matin, on est encore "la veille" : une cigarette fumée
+    // à 2h du matin compte pour le jour d'avant. Change ce chiffre si besoin.
+    const HEURE_DEBUT_JOURNEE = 5;
+    const DECALAGE = HEURE_DEBUT_JOURNEE * 60 * 60 * 1000;
+
+    // Le jour "de l'appli" auquel appartient un moment donné
+    function jourDe(date) {
+      return cleDuJour(new Date(date.getTime() - DECALAGE));
+    }
+
+    // "Maintenant", mais reculé de 5h (pour afficher le bon jour la nuit)
+    function maintenantLogique() {
+      return new Date(Date.now() - DECALAGE);
+    }
+
+    // Une seule fois : les cigarettes déjà fumées entre minuit et 5h
+    // sont déplacées vers la veille, pour suivre la nouvelle règle.
+    (function corrigerAnciennesNuits() {
+      try {
+        if (localStorage.getItem("compteur-cigarettes-nuits-corrigees")) return;
+        const donnees = chargerDonnees();
+        chargerHeures().forEach(t => {
+          const vrai = cleDuJour(new Date(t));   // ancien calcul (minuit)
+          const nouveau = jourDe(new Date(t));   // nouveau calcul (5h)
+          if (vrai !== nouveau && (donnees[vrai] || 0) > 0) {
+            donnees[vrai] -= 1;
+            donnees[nouveau] = (donnees[nouveau] || 0) + 1;
+          }
+        });
+        sauvegarderDonnees(donnees);
+        localStorage.setItem("compteur-cigarettes-nuits-corrigees", "1");
+      } catch (e) { /* rien de grave */ }
+    })();
+
     // =====================================================
     //  ÉLÉMENTS DE LA PAGE
     // =====================================================
@@ -590,7 +625,7 @@
     // =====================================================
     function afficher() {
       const donnees = chargerDonnees();
-      const maintenant = new Date();
+      const maintenant = maintenantLogique();
       const aujourdhui = cleDuJour(maintenant);
       const total = donnees[aujourdhui] || 0;
 
@@ -698,7 +733,7 @@
     // Orange : objectif du jour atteint
     // Vert   : c'est bon
     function afficherDecompte() {
-      const aujourdhui = cleDuJour(new Date());
+      const aujourdhui = jourDe(new Date());
       const total = chargerDonnees()[aujourdhui] || 0;
 
       // Après la date d'arrêt : plus de décompte
@@ -857,7 +892,7 @@
         periode = Number(bouton.dataset.periode);
         choisie = null;
         try { localStorage.setItem(CLE_PERIODE, String(periode)); } catch (e) {}
-        afficherGraphique(chargerDonnees(), new Date());
+        afficherGraphique(chargerDonnees(), maintenantLogique());
       });
     });
 
@@ -867,7 +902,7 @@
     // Ajouter / retirer des cigarettes au jour actuel
     function modifier(nombre) {
       const donnees = chargerDonnees();
-      const aujourdhui = cleDuJour(new Date());
+      const aujourdhui = jourDe(new Date());
       const nouveau = (donnees[aujourdhui] || 0) + nombre;
       donnees[aujourdhui] = Math.max(0, nouveau); // jamais en dessous de 0
       sauvegarderDonnees(donnees);
@@ -888,7 +923,7 @@
 
     // Bouton annuler : -1 (seulement s'il y a quelque chose à retirer)
     elAnnuler.addEventListener("click", () => {
-      if ((chargerDonnees()[cleDuJour(new Date())] || 0) > 0) modifier(-1);
+      if ((chargerDonnees()[jourDe(new Date())] || 0) > 0) modifier(-1);
     });
 
     // =====================================================
