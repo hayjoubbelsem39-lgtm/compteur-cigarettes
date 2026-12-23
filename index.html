@@ -29,6 +29,8 @@
       --texte-3: #a8a29e;        /* texte discret */
       --barre: #57534e;          /* barres du graphique */
       --barre-choisie: #d6d3d1;  /* barre touchée */
+      --barre-aujourdhui: #78716c; /* barre d'aujourd'hui */
+      --rouge-hors: #ef4444;     /* partie "hors délai" des barres */
     }
 
     /* ---------- Réglages généraux ---------- */
@@ -50,8 +52,62 @@
       padding: 24px 16px 32px;
       /* évite l'encoche et la barre de navigation du téléphone */
       padding-top: calc(24px + env(safe-area-inset-top));
-      padding-bottom: calc(32px + env(safe-area-inset-bottom));
+      /* + place pour la barre d'onglets en bas */
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
       user-select: none; /* évite de sélectionner du texte en tapotant */
+    }
+
+    /* ---------- Onglets ---------- */
+    /* Chaque onglet est une "page" : une seule est visible à la fois */
+    .page {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .page[hidden] {
+      display: none;
+    }
+
+    /* Barre d'onglets fixée en bas de l'écran (facile à atteindre avec le pouce) */
+    .onglets {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      background: var(--carte);
+      border-top: 1px solid var(--bord);
+      padding-bottom: env(safe-area-inset-bottom);
+      z-index: 10;
+    }
+
+    .onglets button {
+      flex: 1;
+      min-height: 64px;
+      border: none;
+      background: transparent;
+      color: var(--texte-3);
+      font-family: inherit;
+      font-size: 0.8rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+
+    .onglets svg {
+      width: 24px;
+      height: 24px;
+    }
+
+    /* Onglet ouvert : en orange */
+    .onglets button.actif {
+      color: #ea580c;
+      font-weight: 600;
     }
 
     /* ---------- En-tête ---------- */
@@ -259,7 +315,7 @@
     .stats {
       width: 100%;
       max-width: 420px;
-      margin-top: 40px;
+      margin-top: 20px;
       background: var(--carte);
       border-radius: 20px;
       padding: 20px 16px 16px;
@@ -310,7 +366,12 @@
     #moyenne {
       font-size: 0.9rem;
       color: var(--texte-3);
-      margin-bottom: 16px;
+    }
+
+    #resume-hors {
+      font-size: 0.9rem;
+      color: #fca5a5;
+      margin: 2px 0 16px;
     }
 
     /* Zone du graphique : les barres sont alignées en bas */
@@ -358,11 +419,44 @@
       border-radius: 6px 6px 0 0;
       min-height: 3px; /* un petit trait même à zéro */
       transition: height 0.3s;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden; /* la partie rouge garde les coins arrondis */
     }
 
-    /* La barre d'aujourd'hui est mise en valeur */
+    /* Partie rouge en haut de la barre : cigarettes fumées hors délai */
+    .barre-hors {
+      background: var(--rouge-hors);
+      flex: none;
+    }
+
+    /* La barre d'aujourd'hui est un peu plus claire */
     .colonne.aujourdhui .barre {
-      background: #ea580c;
+      background: var(--barre-aujourdhui);
+    }
+
+    /* Petite légende sous le graphique */
+    .legende-graph {
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+      font-size: 0.8rem;
+      color: var(--texte-3);
+      margin-top: 10px;
+    }
+
+    .legende-graph span::before {
+      content: "";
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 6px;
+      background: var(--barre);
+    }
+
+    .legende-graph .rouge::before {
+      background: var(--rouge-hors);
     }
 
     .jour {
@@ -399,48 +493,76 @@
 </head>
 <body>
 
-  <h1>Cigarettes aujourd'hui</h1>
-  <div id="date-du-jour"></div>
+  <!-- ===================== ONGLET 1 : COMPTEUR ===================== -->
+  <main class="page" id="page-compteur">
+    <h1>Cigarettes aujourd'hui</h1>
+    <div id="date-du-jour"></div>
 
-  <div class="zone-cercle">
-    <!-- Le grand cercle : on tapote dessus pour ajouter une cigarette -->
-    <button id="cercle" aria-label="Ajouter une cigarette">
-      <span id="nombre">0</span>
-      <span id="legende">C'est bon ✓</span>
+    <div class="zone-cercle">
+      <!-- Le grand cercle : on tapote dessus pour ajouter une cigarette -->
+      <button id="cercle" aria-label="Ajouter une cigarette">
+        <span id="nombre">0</span>
+        <span id="legende">C'est bon ✓</span>
+      </button>
+
+      <!-- Petit cercle : fois où le délai n'a pas été respecté aujourd'hui -->
+      <div id="hors-delai" aria-label="Délai non respecté aujourd'hui">
+        <span id="hors-delai-nombre">0</span>
+        <span id="hors-delai-texte">hors<br>délai</span>
+      </div>
+    </div>
+
+    <!-- Objectif du jour et date d'arrêt -->
+    <div id="objectif"></div>
+    <div id="arret"></div>
+
+    <!-- Bouton pour retirer 1 en cas d'erreur -->
+    <button id="annuler">↶ Annuler</button>
+  </main>
+
+  <!-- ===================== ONGLET 2 : HISTORIQUE ===================== -->
+  <main class="page" id="page-historique" hidden>
+    <h1>Historique</h1>
+    <section class="stats">
+      <div class="periodes">
+        <button data-periode="7">7 jours</button>
+        <button data-periode="30">30 jours</button>
+        <button data-periode="90">3 mois</button>
+      </div>
+      <div id="moyenne"></div>
+      <div id="resume-hors"></div>
+      <div id="graphique"></div>
+      <div class="legende-graph">
+        <span>Dans les temps</span>
+        <span class="rouge">Hors délai</span>
+      </div>
+      <div id="detail">Touche une barre pour voir le détail</div>
+    </section>
+  </main>
+
+  <!-- ===================== ONGLET 3 : PLAN ===================== -->
+  <main class="page" id="page-plan" hidden>
+    <h1>Mon plan d'arrêt</h1>
+    <section class="stats">
+      <ul class="plan" id="plan"></ul>
+    </section>
+  </main>
+
+  <!-- Barre d'onglets en bas de l'écran -->
+  <nav class="onglets">
+    <button data-onglet="compteur" class="actif">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+      Compteur
     </button>
-
-    <!-- Petit cercle : fois où le délai n'a pas été respecté aujourd'hui -->
-    <div id="hors-delai" aria-label="Délai non respecté aujourd'hui">
-      <span id="hors-delai-nombre">0</span>
-      <span id="hors-delai-texte">hors<br>délai</span>
-    </div>
-  </div>
-
-  <!-- Objectif du jour et date d'arrêt -->
-  <div id="objectif"></div>
-  <div id="arret"></div>
-
-  <!-- Bouton pour retirer 1 en cas d'erreur -->
-  <button id="annuler">↶ Annuler</button>
-
-  <!-- Graphique : 7 jours, 30 jours ou 3 mois -->
-  <section class="stats">
-    <h2>Historique</h2>
-    <div class="periodes">
-      <button data-periode="7">7 jours</button>
-      <button data-periode="30">30 jours</button>
-      <button data-periode="90">3 mois</button>
-    </div>
-    <div id="moyenne"></div>
-    <div id="graphique"></div>
-    <div id="detail">Touche une barre pour voir le détail</div>
-  </section>
-
-  <!-- Plan d'arrêt semaine par semaine -->
-  <section class="stats">
-    <h2>Mon plan d'arrêt</h2>
-    <ul class="plan" id="plan"></ul>
-  </section>
+    <button data-onglet="historique">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 20V12M12 20V5M18 20v-9"/></svg>
+      Historique
+    </button>
+    <button data-onglet="plan">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>
+      Plan
+    </button>
+  </nav>
 
   <script>
     // =====================================================
@@ -491,16 +613,45 @@
     // On compare chaque cigarette du jour avec celle d'avant :
     // si l'écart est plus court que le délai prévu ce jour-là, c'est "hors délai".
     // (Comme c'est recalculé à partir des heures, "Annuler" le corrige tout seul.)
-    function horsDelaiAujourdhui() {
+    function horsDelaiParJour() {
       const heures = chargerHeures();
-      const aujourdhui = jourDe(new Date());
-      let n = 0;
+      const parJour = {};
       for (let i = 1; i < heures.length; i++) {
         const quand = new Date(heures[i]);
-        if (jourDe(quand) !== aujourdhui) continue;
-        if (heures[i] - heures[i - 1] < attenteMinutes(quand) * 60 * 1000) n++;
+        if (heures[i] - heures[i - 1] < attenteMinutes(quand) * 60 * 1000) {
+          const jour = jourDe(quand);
+          parJour[jour] = (parJour[jour] || 0) + 1;
+        }
       }
-      return n;
+      return parJour;
+    }
+
+    function horsDelaiAujourdhui() {
+      return horsDelaiParJour()[jourDe(new Date())] || 0;
+    }
+
+    // Premier jour pour lequel on connaît bien les "hors délai".
+    // (Avant, l'appli ne gardait que les 50 dernières heures : les jours plus
+    //  anciens sont incomplets, on n'affiche donc pas de "hors délai" pour eux.)
+    const CLE_PREMIER_JOUR_HORS = "compteur-cigarettes-premier-jour-hors";
+    function premierJourHorsDelai() {
+      try {
+        let jour = localStorage.getItem(CLE_PREMIER_JOUR_HORS);
+        if (!jour) {
+          const heures = chargerHeures();
+          if (heures.length === 0) {
+            jour = jourDe(new Date());
+          } else {
+            const premier = new Date(heures[0]);
+            if (heures.length >= 50) premier.setDate(premier.getDate() + 1); // liste coupée
+            jour = jourDe(premier);
+          }
+          localStorage.setItem(CLE_PREMIER_JOUR_HORS, jour);
+        }
+        return jour;
+      } catch (e) {
+        return jourDe(new Date());
+      }
     }
 
     // Transforme "AAAA-MM-JJ" en vraie date (à midi, pour éviter les soucis d'heure d'été)
@@ -534,8 +685,8 @@
 
     function sauvegarderHeures(heures) {
       try {
-        // On garde seulement les 50 dernières, ça suffit largement
-        localStorage.setItem(CLE_HEURES, JSON.stringify(heures.slice(-50)));
+        // On garde les 5000 dernières (plusieurs mois), pour l'historique "hors délai"
+        localStorage.setItem(CLE_HEURES, JSON.stringify(heures.slice(-5000)));
       } catch (e) { /* stockage indisponible : on ignore */ }
     }
 
@@ -618,6 +769,7 @@
     const elArret = document.getElementById("arret");
     const elPlan = document.getElementById("plan");
     const elHorsDelai = document.getElementById("hors-delai");
+    const elResumeHors = document.getElementById("resume-hors");
     const elHorsDelaiNombre = document.getElementById("hors-delai-nombre");
 
     // =====================================================
@@ -794,11 +946,20 @@
       });
 
       // 1. Liste des jours de la période, du plus ancien à aujourd'hui
+      //    hors = cigarettes hors délai ce jour-là (null si on ne sait pas)
+      const hors = horsDelaiParJour();
+      const premierHors = premierJourHorsDelai();
       const jours = [];
       for (let i = periode - 1; i >= 0; i--) {
         const d = new Date(maintenant);
         d.setDate(d.getDate() - i); // recule de i jours
-        jours.push({ date: d, valeur: donnees[cleDuJour(d)] || 0, ilYa: i });
+        const cle = cleDuJour(d);
+        jours.push({
+          date: d,
+          valeur: donnees[cle] || 0,
+          hors: cle >= premierHors ? (hors[cle] || 0) : null,
+          ilYa: i
+        });
       }
 
       // 2. On fabrique les barres selon la période
@@ -806,6 +967,7 @@
         // Une barre par jour, avec le nombre et le nom du jour
         barres = jours.map(j => ({
           valeur: j.valeur,
+          hors: j.hors,
           haut: String(j.valeur),
           bas: j.date.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""),
           detail: j.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
@@ -815,6 +977,7 @@
         // Une barre par jour, fines : on écrit la date tous les 7 jours seulement
         barres = jours.map(j => ({
           valeur: j.valeur,
+          hors: j.hors,
           haut: "",
           bas: j.ilYa % 7 === 0 ? String(j.date.getDate()) : "",
           detail: j.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
@@ -826,11 +989,15 @@
         for (let fin = jours.length; fin > 0; fin -= 7) {
           const paquet = jours.slice(Math.max(0, fin - 7), fin);
           const total = paquet.reduce((s, j) => s + j.valeur, 0);
+          // hors délai de la semaine (null si aucun jour connu)
+          const connus = paquet.filter(j => j.hors !== null);
+          const totalHors = connus.length ? connus.reduce((s, j) => s + j.hors, 0) : null;
           const debut = paquet[0].date;
           const finDate = paquet[paquet.length - 1].date;
           const numero = barres.length; // 0 = semaine actuelle
           barres.unshift({
             valeur: total,
+            hors: totalHors,
             haut: String(total),
             // on écrit la date une semaine sur deux, sinon c'est illisible
             bas: numero % 2 === 0 ? debut.getDate() + "/" + (debut.getMonth() + 1) : "",
@@ -850,6 +1017,15 @@
       elMoyenne.textContent = "Total : " + somme + " · Moyenne : " +
         (somme / nbJours).toFixed(1).replace(".", ",") + " par jour";
 
+      // Résumé "hors délai" sur les jours connus de la période
+      const joursConnus = jours.filter(j => j.hors !== null);
+      const sommeHors = joursConnus.reduce((s, j) => s + j.hors, 0);
+      const sommeConnue = joursConnus.reduce((s, j) => s + j.valeur, 0);
+      elResumeHors.textContent = joursConnus.length
+        ? "Hors délai : " + sommeHors +
+          (sommeConnue ? " (" + Math.round(sommeHors / sommeConnue * 100) + " % des cigarettes)" : "")
+        : "";
+
       // 4. On dessine les barres
       const max = Math.max(1, ...barres.map(b => b.valeur));
       elGraphique.classList.toggle("serre", periode !== 7);
@@ -861,9 +1037,14 @@
         // Hauteur de la barre en % (on garde ~75 % max pour laisser la place aux textes)
         const hauteur = (b.valeur / max) * 75;
 
+        // Part rouge = hors délai, en % de la barre
+        const partHors = b.valeur && b.hors ? (b.hors / b.valeur) * 100 : 0;
+
         colonne.innerHTML =
           '<div class="valeur">' + b.haut + '</div>' +
-          '<div class="barre" style="height:' + hauteur + '%"></div>' +
+          '<div class="barre" style="height:' + hauteur + '%">' +
+            '<div class="barre-hors" style="height:' + partHors + '%"></div>' +
+          '</div>' +
           '<div class="jour">' + b.bas + '</div>';
 
         // Toucher une barre : affiche son détail en dessous
@@ -880,7 +1061,8 @@
       choisie = index;
       const b = barres[index];
       const texte = b.detail.charAt(0).toUpperCase() + b.detail.slice(1);
-      elDetail.textContent = texte + " : " + b.valeur + " cigarette" + (b.valeur > 1 ? "s" : "");
+      elDetail.textContent = texte + " : " + b.valeur + " cigarette" + (b.valeur > 1 ? "s" : "") +
+        (b.hors ? ", dont " + b.hors + " hors délai" : "");
       elGraphique.querySelectorAll(".colonne").forEach((c, i) => {
         c.classList.toggle("choisie", i === index);
       });
@@ -914,6 +1096,23 @@
       sauvegarderHeures(heures);
       afficher();
     }
+
+    // =====================================================
+    //  ONGLETS
+    // =====================================================
+    // Toucher un onglet en bas : on affiche la page correspondante
+    document.querySelectorAll(".onglets button").forEach(bouton => {
+      bouton.addEventListener("click", () => {
+        const nom = bouton.dataset.onglet;
+        document.querySelectorAll(".page").forEach(page => {
+          page.hidden = page.id !== "page-" + nom;
+        });
+        document.querySelectorAll(".onglets button").forEach(b => {
+          b.classList.toggle("actif", b === bouton);
+        });
+        window.scrollTo(0, 0);
+      });
+    });
 
     // Tapoter le cercle : +1 (avec une petite vibration si le téléphone le permet)
     elCercle.addEventListener("click", () => {
