@@ -30,7 +30,9 @@
       --barre: #57534e;          /* barres du graphique */
       --barre-choisie: #d6d3d1;  /* barre touchée */
       --barre-aujourdhui: #78716c; /* barre d'aujourd'hui */
-      --rouge-hors: #ef4444;     /* partie "hors délai" des barres */
+      --rouge-hors: #ef4444;     /* texte "hors délai" */
+      --vert-reussi: #16a34a;    /* jour où l'objectif est respecté */
+      --rouge-rate: #dc2626;     /* jour où l'objectif est dépassé */
     }
 
     /* ---------- Réglages généraux ---------- */
@@ -424,22 +426,75 @@
       overflow: hidden; /* la partie rouge garde les coins arrondis */
     }
 
-    /* Partie rouge en haut de la barre : cigarettes fumées hors délai */
+    /* Partie hachurée en haut de la barre : cigarettes fumées hors délai */
     .barre-hors {
-      background: var(--rouge-hors);
       flex: none;
+      background: repeating-linear-gradient(
+        45deg,
+        rgba(0, 0, 0, 0.55) 0 3px,
+        rgba(255, 255, 255, 0.12) 3px 6px
+      );
     }
 
-    /* La barre d'aujourd'hui est un peu plus claire */
+    /* La barre d'aujourd'hui (sans objectif) est un peu plus claire */
     .colonne.aujourdhui .barre {
       background: var(--barre-aujourdhui);
+    }
+
+    /* ✅ Objectif respecté : barre verte */
+    .colonne.reussi .barre {
+      background: var(--vert-reussi);
+    }
+
+    /* ❌ Objectif dépassé : barre rouge */
+    .colonne.rate .barre {
+      background: var(--rouge-rate);
+    }
+
+    /* Aujourd'hui, pas encore fini : vert plus pâle */
+    .colonne.encours .barre {
+      background: var(--vert-reussi);
+      opacity: 0.55;
+    }
+
+    .colonne.rate .valeur {
+      color: #fca5a5;
+    }
+
+    /* Petit ✓ ou ✗ sous chaque jour (vue 7 jours) */
+    .marque {
+      font-size: 0.95rem;
+      font-weight: 700;
+      min-height: 1.3em; /* même hauteur même si vide */
+      margin-top: 2px;
+    }
+
+    .colonne.reussi .marque {
+      color: var(--vert-reussi);
+    }
+
+    .colonne.rate .marque {
+      color: var(--rouge-rate);
+    }
+
+    #graphique.serre .marque {
+      display: none;
+    }
+
+    /* Résumé "objectif respecté X jours sur Y" */
+    #resume-objectif {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--texte);
+      margin-bottom: 2px;
     }
 
     /* Petite légende sous le graphique */
     .legende-graph {
       display: flex;
+      flex-wrap: wrap;
       justify-content: center;
-      gap: 18px;
+      gap: 6px 16px;
       font-size: 0.8rem;
       color: var(--texte-3);
       margin-top: 10px;
@@ -455,8 +510,16 @@
       background: var(--barre);
     }
 
+    .legende-graph .vert::before {
+      background: var(--vert-reussi);
+    }
+
     .legende-graph .rouge::before {
-      background: var(--rouge-hors);
+      background: var(--rouge-rate);
+    }
+
+    .legende-graph .hachure::before {
+      background: repeating-linear-gradient(45deg, #1c1917 0 2px, #a8a29e 2px 4px);
     }
 
     .jour {
@@ -473,7 +536,8 @@
 
     /* Barre touchée : on la met en évidence */
     .colonne.choisie .barre {
-      background: var(--barre-choisie);
+      outline: 2px solid var(--texte);
+      outline-offset: 2px;
     }
 
     /* Ligne qui affiche le détail de la barre touchée */
@@ -529,12 +593,14 @@
         <button data-periode="30">30 jours</button>
         <button data-periode="90">3 mois</button>
       </div>
+      <div id="resume-objectif"></div>
       <div id="moyenne"></div>
       <div id="resume-hors"></div>
       <div id="graphique"></div>
       <div class="legende-graph">
-        <span>Dans les temps</span>
-        <span class="rouge">Hors délai</span>
+        <span class="vert">Objectif respecté</span>
+        <span class="rouge">Objectif dépassé</span>
+        <span class="hachure">Hors délai</span>
       </div>
       <div id="detail">Touche une barre pour voir le détail</div>
     </section>
@@ -770,6 +836,7 @@
     const elPlan = document.getElementById("plan");
     const elHorsDelai = document.getElementById("hors-delai");
     const elResumeHors = document.getElementById("resume-hors");
+    const elResumeObjectif = document.getElementById("resume-objectif");
     const elHorsDelaiNombre = document.getElementById("hors-delai-nombre");
 
     // =====================================================
@@ -930,6 +997,13 @@
     try { periode = Number(localStorage.getItem(CLE_PERIODE)) || 7; } catch (e) {}
     if (![7, 30, 90].includes(periode)) periode = 7;
 
+    // Objectif (maximum) d'un jour donné : null s'il n'y en avait pas encore
+    function objectifDuJour(cle) {
+      if (cle >= DATE_ARRET) return 0;          // après l'arrêt : 0 cigarette
+      const p = paliersDuJour(cle);
+      return p ? p.max : null;
+    }
+
     // Les barres actuellement affichées (pour le détail quand on touche une barre)
     let barres = [];
     let choisie = null; // numéro de la barre touchée (null = aucune)
@@ -949,15 +1023,28 @@
       //    hors = cigarettes hors délai ce jour-là (null si on ne sait pas)
       const hors = horsDelaiParJour();
       const premierHors = premierJourHorsDelai();
+      const premierUsage = Object.keys(donnees).filter(k => donnees[k] > 0).sort()[0];
       const jours = [];
       for (let i = periode - 1; i >= 0; i--) {
         const d = new Date(maintenant);
         d.setDate(d.getDate() - i); // recule de i jours
         const cle = cleDuJour(d);
+        const valeur = donnees[cle] || 0;
+
+        // Réussi ou pas ? (neutre = pas d'objectif ce jour-là, ou avant l'appli)
+        const objectif = objectifDuJour(cle);
+        let statut = "neutre";
+        if (objectif !== null && premierUsage && cle >= premierUsage) {
+          if (valeur > objectif) statut = "rate";
+          else statut = i === 0 ? "encours" : "reussi"; // aujourd'hui n'est pas fini
+        }
+
         jours.push({
           date: d,
-          valeur: donnees[cle] || 0,
+          valeur: valeur,
           hors: cle >= premierHors ? (hors[cle] || 0) : null,
+          objectif: objectif,
+          statut: statut,
           ilYa: i
         });
       }
@@ -968,6 +1055,8 @@
         barres = jours.map(j => ({
           valeur: j.valeur,
           hors: j.hors,
+          statut: j.statut,
+          objectif: j.objectif,
           haut: String(j.valeur),
           bas: j.date.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""),
           detail: j.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
@@ -978,6 +1067,8 @@
         barres = jours.map(j => ({
           valeur: j.valeur,
           hors: j.hors,
+          statut: j.statut,
+          objectif: j.objectif,
           haut: "",
           bas: j.ilYa % 7 === 0 ? String(j.date.getDate()) : "",
           detail: j.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
@@ -995,9 +1086,19 @@
           const debut = paquet[0].date;
           const finDate = paquet[paquet.length - 1].date;
           const numero = barres.length; // 0 = semaine actuelle
+
+          // Semaine : rouge si au moins un jour dépassé, verte sinon
+          const notes = paquet.filter(j => j.statut !== "neutre");
+          const rates = notes.filter(j => j.statut === "rate").length;
+          const finis = notes.filter(j => j.statut !== "encours").length;
+          let statut = "neutre";
+          if (notes.length) statut = rates ? "rate" : (finis ? "reussi" : "encours");
+
           barres.unshift({
             valeur: total,
             hors: totalHors,
+            statut: statut,
+            bilan: notes.length ? (notes.length - rates) + "/" + notes.length + " jours réussis" : "",
             haut: String(total),
             // on écrit la date une semaine sur deux, sinon c'est illisible
             bas: numero % 2 === 0 ? debut.getDate() + "/" + (debut.getMonth() + 1) : "",
@@ -1017,6 +1118,13 @@
       elMoyenne.textContent = "Total : " + somme + " · Moyenne : " +
         (somme / nbJours).toFixed(1).replace(".", ",") + " par jour";
 
+      // Résumé "objectif respecté X jours sur Y" (jours terminés + aujourd'hui s'il est déjà raté)
+      const joursNotes = jours.filter(j => j.statut === "reussi" || j.statut === "rate");
+      const reussis = joursNotes.filter(j => j.statut === "reussi").length;
+      elResumeObjectif.textContent = joursNotes.length
+        ? "Objectif respecté : " + reussis + " jour" + (reussis > 1 ? "s" : "") + " sur " + joursNotes.length
+        : "";
+
       // Résumé "hors délai" sur les jours connus de la période
       const joursConnus = jours.filter(j => j.hors !== null);
       const sommeHors = joursConnus.reduce((s, j) => s + j.hors, 0);
@@ -1032,7 +1140,11 @@
       elGraphique.innerHTML = "";
       barres.forEach((b, index) => {
         const colonne = document.createElement("div");
-        colonne.className = "colonne" + (b.aujourdhui ? " aujourdhui" : "");
+        colonne.className = "colonne" + (b.aujourdhui ? " aujourdhui" : "") +
+          (b.statut && b.statut !== "neutre" ? " " + b.statut : "");
+
+        // ✓ réussi, ✗ dépassé (rien si pas d'objectif ou jour en cours)
+        const marque = b.statut === "reussi" ? "✓" : b.statut === "rate" ? "✗" : "";
 
         // Hauteur de la barre en % (on garde ~75 % max pour laisser la place aux textes)
         const hauteur = (b.valeur / max) * 75;
@@ -1045,7 +1157,8 @@
           '<div class="barre" style="height:' + hauteur + '%">' +
             '<div class="barre-hors" style="height:' + partHors + '%"></div>' +
           '</div>' +
-          '<div class="jour">' + b.bas + '</div>';
+          '<div class="jour">' + b.bas + '</div>' +
+          '<div class="marque">' + marque + '</div>';
 
         // Toucher une barre : affiche son détail en dessous
         colonne.addEventListener("click", () => montrerDetail(index));
@@ -1061,8 +1174,13 @@
       choisie = index;
       const b = barres[index];
       const texte = b.detail.charAt(0).toUpperCase() + b.detail.slice(1);
+      let resultat = "";
+      if (b.bilan) resultat = " — " + b.bilan;                                   // semaine
+      else if (b.statut === "reussi") resultat = " — ✓ objectif respecté (" + b.objectif + " max)";
+      else if (b.statut === "rate") resultat = " — ✗ objectif dépassé (" + b.objectif + " max)";
+      else if (b.statut === "encours") resultat = " — en cours (" + b.objectif + " max)";
       elDetail.textContent = texte + " : " + b.valeur + " cigarette" + (b.valeur > 1 ? "s" : "") +
-        (b.hors ? ", dont " + b.hors + " hors délai" : "");
+        (b.hors ? ", dont " + b.hors + " hors délai" : "") + resultat;
       elGraphique.querySelectorAll(".colonne").forEach((c, i) => {
         c.classList.toggle("choisie", i === index);
       });
