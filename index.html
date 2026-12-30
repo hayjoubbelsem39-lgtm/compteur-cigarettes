@@ -202,6 +202,54 @@
     }
 
     /* Caché après la date d'arrêt */
+    /* Petit cercle bleu à gauche : pastilles (substituts nicotiniques) */
+    #pastilles {
+      position: absolute;
+      left: -14px;
+      top: 6px;
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      background: var(--carte);
+      border: 3px solid #2563eb;
+      color: #93c5fd;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: inherit;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+      transition: transform 0.1s;
+    }
+
+    #pastilles:active {
+      transform: scale(0.9);
+    }
+
+    /* Au-delà du maximum conseillé : bordure orange pour prévenir */
+    #pastilles.trop {
+      border-color: #ea580c;
+      color: #fdba74;
+    }
+
+    #pastilles-nombre {
+      font-size: 1.6rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    #pastilles-texte {
+      font-size: 0.62rem;
+      margin-top: 2px;
+    }
+
+    #resume-pastilles {
+      font-size: 0.9rem;
+      color: #93c5fd;
+      margin: -12px 0 16px;
+    }
+
     #hors-delai[hidden] {
       display: none;
     }
@@ -569,6 +617,12 @@
         <span id="legende">C'est bon ✓</span>
       </button>
 
+      <!-- Petit cercle bleu : on le tapote à chaque pastille prise -->
+      <button id="pastilles" aria-label="Ajouter une pastille">
+        <span id="pastilles-nombre">0</span>
+        <span id="pastilles-texte">pastille</span>
+      </button>
+
       <!-- Petit cercle : fois où le délai n'a pas été respecté aujourd'hui -->
       <div id="hors-delai" aria-label="Délai non respecté aujourd'hui">
         <span id="hors-delai-nombre">0</span>
@@ -596,6 +650,7 @@
       <div id="resume-objectif"></div>
       <div id="moyenne"></div>
       <div id="resume-hors"></div>
+      <div id="resume-pastilles"></div>
       <div id="graphique"></div>
       <div class="legende-graph">
         <span class="vert">Objectif respecté</span>
@@ -756,6 +811,43 @@
       } catch (e) { /* stockage indisponible : on ignore */ }
     }
 
+    // 💊 Pastilles prises chaque jour. Format : { "2026-12-30": 3, ... }
+    const CLE_PASTILLES = "compteur-cigarettes-pastilles";
+    // Maximum de pastilles par jour : vérifie le chiffre sur ta notice !
+    const MAX_PASTILLES = 15;
+
+    function chargerPastilles() {
+      try {
+        return JSON.parse(localStorage.getItem(CLE_PASTILLES)) || {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function sauvegarderPastilles(pastilles) {
+      try {
+        localStorage.setItem(CLE_PASTILLES, JSON.stringify(pastilles));
+      } catch (e) {}
+    }
+
+    // Dernières actions ("c" = cigarette, "p" = pastille), pour que
+    // "Annuler" retire la bonne chose
+    const CLE_ACTIONS = "compteur-cigarettes-actions";
+
+    function chargerActions() {
+      try {
+        return JSON.parse(localStorage.getItem(CLE_ACTIONS)) || [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function sauvegarderActions(actions) {
+      try {
+        localStorage.setItem(CLE_ACTIONS, JSON.stringify(actions.slice(-200)));
+      } catch (e) {}
+    }
+
     // Lit les données enregistrées (ou un objet vide la première fois)
     function chargerDonnees() {
       try {
@@ -835,6 +927,10 @@
     const elArret = document.getElementById("arret");
     const elPlan = document.getElementById("plan");
     const elHorsDelai = document.getElementById("hors-delai");
+    const elPastilles = document.getElementById("pastilles");
+    const elPastillesNombre = document.getElementById("pastilles-nombre");
+    const elPastillesTexte = document.getElementById("pastilles-texte");
+    const elResumePastilles = document.getElementById("resume-pastilles");
     const elResumeHors = document.getElementById("resume-hors");
     const elResumeObjectif = document.getElementById("resume-objectif");
     const elHorsDelaiNombre = document.getElementById("hors-delai-nombre");
@@ -856,8 +952,14 @@
       // Nombre dans le cercle
       elNombre.textContent = total;
 
-      // On désactive "annuler" quand le compteur est à 0
-      elAnnuler.disabled = total === 0;
+      // Petit cercle bleu : pastilles du jour
+      const nbPastilles = chargerPastilles()[aujourdhui] || 0;
+      elPastillesNombre.textContent = nbPastilles;
+      elPastillesTexte.textContent = nbPastilles > 1 ? "pastilles" : "pastille";
+      elPastilles.classList.toggle("trop", nbPastilles >= MAX_PASTILLES);
+
+      // On désactive "annuler" quand il n'y a rien à retirer aujourd'hui
+      elAnnuler.disabled = total === 0 && nbPastilles === 0;
 
       afficherGraphique(donnees, maintenant);
       afficherObjectif(donnees, aujourdhui, total);
@@ -1024,6 +1126,7 @@
       const hors = horsDelaiParJour();
       const premierHors = premierJourHorsDelai();
       const premierUsage = Object.keys(donnees).filter(k => donnees[k] > 0).sort()[0];
+      const pastilles = chargerPastilles();
       const jours = [];
       for (let i = periode - 1; i >= 0; i--) {
         const d = new Date(maintenant);
@@ -1045,6 +1148,7 @@
           hors: cle >= premierHors ? (hors[cle] || 0) : null,
           objectif: objectif,
           statut: statut,
+          pastilles: pastilles[cle] || 0,
           ilYa: i
         });
       }
@@ -1057,6 +1161,7 @@
           hors: j.hors,
           statut: j.statut,
           objectif: j.objectif,
+          pastilles: j.pastilles,
           haut: String(j.valeur),
           bas: j.date.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""),
           detail: j.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
@@ -1069,6 +1174,7 @@
           hors: j.hors,
           statut: j.statut,
           objectif: j.objectif,
+          pastilles: j.pastilles,
           haut: "",
           bas: j.ilYa % 7 === 0 ? String(j.date.getDate()) : "",
           detail: j.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
@@ -1098,6 +1204,7 @@
             valeur: total,
             hors: totalHors,
             statut: statut,
+            pastilles: paquet.reduce((s, j) => s + j.pastilles, 0),
             bilan: notes.length ? (notes.length - rates) + "/" + notes.length + " jours réussis" : "",
             haut: String(total),
             // on écrit la date une semaine sur deux, sinon c'est illisible
@@ -1123,6 +1230,12 @@
       const reussis = joursNotes.filter(j => j.statut === "reussi").length;
       elResumeObjectif.textContent = joursNotes.length
         ? "Objectif respecté : " + reussis + " jour" + (reussis > 1 ? "s" : "") + " sur " + joursNotes.length
+        : "";
+
+      // Résumé pastilles de la période (affiché seulement s'il y en a)
+      const totalPastilles = jours.reduce((s, j) => s + j.pastilles, 0);
+      elResumePastilles.textContent = totalPastilles
+        ? "Pastilles : " + totalPastilles
         : "";
 
       // Résumé "hors délai" sur les jours connus de la période
@@ -1180,7 +1293,8 @@
       else if (b.statut === "rate") resultat = " — ✗ objectif dépassé (" + b.objectif + " max)";
       else if (b.statut === "encours") resultat = " — en cours (" + b.objectif + " max)";
       elDetail.textContent = texte + " : " + b.valeur + " cigarette" + (b.valeur > 1 ? "s" : "") +
-        (b.hors ? ", dont " + b.hors + " hors délai" : "") + resultat;
+        (b.hors ? ", dont " + b.hors + " hors délai" : "") +
+        (b.pastilles ? " · " + b.pastilles + " pastille" + (b.pastilles > 1 ? "s" : "") : "") + resultat;
       elGraphique.querySelectorAll(".colonne").forEach((c, i) => {
         c.classList.toggle("choisie", i === index);
       });
@@ -1212,6 +1326,27 @@
       if (nombre > 0) heures.push(Date.now());
       else heures.pop();
       sauvegarderHeures(heures);
+
+      // On retient l'action pour "Annuler"
+      if (nombre > 0) {
+        const actions = chargerActions();
+        actions.push({ type: "c", jour: aujourdhui });
+        sauvegarderActions(actions);
+      }
+      afficher();
+    }
+
+    // Ajouter / retirer une pastille au jour actuel
+    function modifierPastilles(nombre) {
+      const aujourdhui = jourDe(new Date());
+      const pastilles = chargerPastilles();
+      pastilles[aujourdhui] = Math.max(0, (pastilles[aujourdhui] || 0) + nombre);
+      sauvegarderPastilles(pastilles);
+      if (nombre > 0) {
+        const actions = chargerActions();
+        actions.push({ type: "p", jour: aujourdhui });
+        sauvegarderActions(actions);
+      }
       afficher();
     }
 
@@ -1238,9 +1373,28 @@
       modifier(+1);
     });
 
-    // Bouton annuler : -1 (seulement s'il y a quelque chose à retirer)
+    // Tapoter le petit cercle bleu : +1 pastille
+    elPastilles.addEventListener("click", () => {
+      if (navigator.vibrate) navigator.vibrate(20);
+      modifierPastilles(+1);
+    });
+
+    // Bouton annuler : retire la DERNIÈRE chose ajoutée aujourd'hui
+    // (une cigarette ou une pastille)
     elAnnuler.addEventListener("click", () => {
-      if ((chargerDonnees()[jourDe(new Date())] || 0) > 0) modifier(-1);
+      const aujourdhui = jourDe(new Date());
+      const actions = chargerActions();
+      const derniere = actions[actions.length - 1];
+
+      if (derniere && derniere.jour === aujourdhui) {
+        actions.pop();
+        sauvegarderActions(actions);
+        if (derniere.type === "p") modifierPastilles(-1);
+        else modifier(-1);
+      } else if ((chargerDonnees()[aujourdhui] || 0) > 0) {
+        // Ancienne cigarette (d'avant les pastilles) : on retire une cigarette
+        modifier(-1);
+      }
     });
 
     // =====================================================
