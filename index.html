@@ -597,6 +597,64 @@
       min-height: 1.4em;
     }
 
+    /* ---------- Correction d'un jour passé ---------- */
+    #correction {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--bord);
+    }
+
+    #correction[hidden] {
+      display: none;
+    }
+
+    .correction-titre {
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--texte-3);
+      margin-bottom: 8px;
+    }
+
+    .ligne-corr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 0;
+    }
+
+    .ligne-corr > span:first-child {
+      flex: 1;
+      color: var(--texte-2);
+    }
+
+    .ligne-corr button {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 2px solid var(--bord);
+      background: transparent;
+      color: var(--texte);
+      font-size: 1.5rem;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .ligne-corr button:active {
+      background: var(--bouton-actif);
+    }
+
+    .ligne-corr .nb {
+      min-width: 2.5em;
+      text-align: center;
+      font-size: 1.3rem;
+      font-weight: 700;
+    }
+
+    .ligne-corr.bleu .nb {
+      color: #93c5fd;
+    }
+
     .colonne.aujourdhui .jour {
       color: #ea580c;
       font-weight: 600;
@@ -658,6 +716,23 @@
         <span class="hachure">Hors délai</span>
       </div>
       <div id="detail">Touche une barre pour voir le détail</div>
+
+      <!-- Correction du jour touché (oubli, erreur...) -->
+      <div id="correction" hidden>
+        <div class="correction-titre">Corriger ce jour</div>
+        <div class="ligne-corr">
+          <span>Cigarettes</span>
+          <button data-type="c" data-delta="-1" aria-label="Retirer une cigarette">−</button>
+          <span class="nb" id="corr-cigarettes">0</span>
+          <button data-type="c" data-delta="1" aria-label="Ajouter une cigarette">+</button>
+        </div>
+        <div class="ligne-corr bleu">
+          <span>Pastilles</span>
+          <button data-type="p" data-delta="-1" aria-label="Retirer une pastille">−</button>
+          <span class="nb" id="corr-pastilles">0</span>
+          <button data-type="p" data-delta="1" aria-label="Ajouter une pastille">+</button>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -931,6 +1006,9 @@
     const elPastillesNombre = document.getElementById("pastilles-nombre");
     const elPastillesTexte = document.getElementById("pastilles-texte");
     const elResumePastilles = document.getElementById("resume-pastilles");
+    const elCorrection = document.getElementById("correction");
+    const elCorrCigarettes = document.getElementById("corr-cigarettes");
+    const elCorrPastilles = document.getElementById("corr-pastilles");
     const elResumeHors = document.getElementById("resume-hors");
     const elResumeObjectif = document.getElementById("resume-objectif");
     const elHorsDelaiNombre = document.getElementById("hors-delai-nombre");
@@ -1143,6 +1221,7 @@
         }
 
         jours.push({
+          cle: cle,
           date: d,
           valeur: valeur,
           hors: cle >= premierHors ? (hors[cle] || 0) : null,
@@ -1162,6 +1241,7 @@
           statut: j.statut,
           objectif: j.objectif,
           pastilles: j.pastilles,
+          cle: j.cle,
           haut: String(j.valeur),
           bas: j.date.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""),
           detail: j.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
@@ -1175,6 +1255,7 @@
           statut: j.statut,
           objectif: j.objectif,
           pastilles: j.pastilles,
+          cle: j.cle,
           haut: "",
           bas: j.ilYa % 7 === 0 ? String(j.date.getDate()) : "",
           detail: j.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
@@ -1279,7 +1360,10 @@
       });
       // On garde la barre touchée même quand l'écran se rafraîchit
       if (choisie !== null && choisie < barres.length) montrerDetail(choisie);
-      else elDetail.textContent = "Touche une barre pour voir le détail";
+      else {
+        elDetail.textContent = "Touche une barre pour voir le détail";
+        elCorrection.hidden = true;
+      }
     }
 
     // Affiche le détail d'une barre, ex. "Mardi 15 décembre : 8 cigarettes"
@@ -1298,7 +1382,33 @@
       elGraphique.querySelectorAll(".colonne").forEach((c, i) => {
         c.classList.toggle("choisie", i === index);
       });
+
+      // Boutons + / − : seulement pour un jour (pas pour une semaine en vue 3 mois)
+      elCorrection.hidden = !b.cle;
+      if (b.cle) {
+        elCorrCigarettes.textContent = b.valeur;
+        elCorrPastilles.textContent = b.pastilles || 0;
+      }
     }
+
+    // Boutons + / − de la correction : modifient le jour touché
+    document.querySelectorAll("#correction button").forEach(bouton => {
+      bouton.addEventListener("click", () => {
+        const b = barres[choisie];
+        if (!b || !b.cle) return;
+        const delta = Number(bouton.dataset.delta);
+        if (bouton.dataset.type === "c") {
+          const donnees = chargerDonnees();
+          donnees[b.cle] = Math.max(0, (donnees[b.cle] || 0) + delta);
+          sauvegarderDonnees(donnees);
+        } else {
+          const pastilles = chargerPastilles();
+          pastilles[b.cle] = Math.max(0, (pastilles[b.cle] || 0) + delta);
+          sauvegarderPastilles(pastilles);
+        }
+        afficher(); // tout se met à jour : graphique, couleurs, compteur si c'est aujourd'hui
+      });
+    });
 
     // Boutons 7 jours / 30 jours / 3 mois
     document.querySelectorAll(".periodes button").forEach(bouton => {
